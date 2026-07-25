@@ -1,8 +1,7 @@
 # Sketch-EWL: Sampling-Free Uncertain Graph Embeddings
 
 Reference implementation and experiment reproduction for the KDD submission
-*"Sketch-EWL: Embedding Whole Uncertain Graphs"* (a.k.a. *E-WL: Sampling-Free
-Uncertain Graph Embeddings*).
+*"Sketch-EWL: Embedding Whole Uncertain Graphs"* (a.k.a. *E-WL: Sampling-Free Uncertain Graph Embeddings*).
 
 Sketch-EWL embeds an entire uncertain (probabilistic) graph into a fixed-length
 vector with **no possible-world enumeration, no training, and no sampling**. Its
