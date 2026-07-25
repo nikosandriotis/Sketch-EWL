@@ -1,4 +1,4 @@
-# Sketch-EWL: Sampling-Free Uncertain Graph Embeddings
+# E-WL: Sampling-Free Uncertain Graph Embeddings
 
 Reference implementation and experiment reproduction for the KDD submission
 *"Sketch-EWL: Embedding Whole Uncertain Graphs"* (a.k.a. *E-WL: Sampling-Free Uncertain Graph Embeddings*).
