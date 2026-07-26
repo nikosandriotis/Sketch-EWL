@@ -77,7 +77,6 @@ Sketch-EWL/
 | InfoGraph / IG-moment | local-global MI (same feature variants)  | baselines/infograph* |
 | GINE-PNA          | multi-aggregator PNA, edges `[p, p(1-p)]`    | baselines/pna |
 | Possible-Worlds (PW_k) | sample k worlds, Graph2Vec each, average | q2_competing_methods |
-| MC-WL (MC-WL_k)   | sample k worlds, count-sketch standard-WL tokens, average — unbiased MC estimate of the PWS WL kernel (no Doc2Vec vocab blow-up) | q2_competing_methods |
 | URGE + pooling    | node embeddings, mean/sum pooled             | third_party/URGE |
 
 Default hyperparameters follow the paper: synthetic `T=3, d=128, N_bin=16`;
@@ -143,12 +142,9 @@ python experiments/q1_brain_classification.py --datasets D1 --n-repeats 2   # qu
 ### Q2 — competing methods (Table 5)
 
 ```
-# Sweep k for the PW_k and MC-WL_k rows (paper uses 10,50,100,1000):
+# Sweep k for the PW_k rows (paper uses 10,50,100,1000):
 python experiments/q2_competing_methods.py --dataset data/synthetic/unc_patterns_hard_1k \
     --n-worlds 10,50,100,1000
-# MC-WL is the unbiased Monte-Carlo PWS WL-kernel comparator (no Doc2Vec); it
-# converges to the kernel Sketch-EWL approximates deterministically, so
-# Sketch-EWL matching MC-WL at a fraction of the runtime is the headline result.
 # URGE rows require the binaries in third_party/URGE/ (see its README);
 # they are skipped automatically if absent.
 ```

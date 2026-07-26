@@ -7,15 +7,7 @@ Methods:
 2. Sketch-EWL        – Expected-WL tokens        -> count-sketch (variance)
 3. Sketch-Mean       – Expected-WL tokens        -> count-sketch (no variance) = Sketch-EWL_mu
 4. Possible Worlds   – Sample k worlds, Graph2Vec/Doc2Vec each, average (PW_k)
-5. MC-WL             – Sample k worlds, count-sketch the standard-WL tokens of
-                       each, average the sketches. The UNBIASED Monte-Carlo
-                       estimate of the possible-world WL kernel that E-WL
-                       approximates deterministically. Unlike PW_k it uses no
-                       Doc2Vec, so there is no O(k|V|) vocabulary blow-up; it
-                       converges to the true PWS WL kernel as k grows. This is
-                       the apples-to-apples "is E-WL as good as unbiased
-                       sampling, at a fraction of the cost?" comparator.
-6. URGE + mean/sum pool – URGE node embeddings aggregated by mean / sum
+5. URGE + mean/sum pool – URGE node embeddings aggregated by mean / sum
 
 Evaluation:
 - Supervised classification (StratifiedGroupKFold, linear SVM)
@@ -501,62 +493,6 @@ def _encode_sketch(name: str, graphs: Sequence[CSRGraph], args, seed: int) -> np
         )
     return parallel_encode(_make, list(graphs), n_jobs=args.sketch_jobs)
 
-class _MCWLEncoder:
-    """Per-graph Monte-Carlo WL count-sketch, ``encode_many``-compatible so it
-    composes with ``parallel_encode``.
-
-    Each item is an ``(index, graph)`` pair. For graph ``i`` we seed an
-    INDEPENDENT ``RandomState(rng_base + i)`` (so the sampled worlds depend only
-    on the graph's global index, not on iteration/chunk order — hence identical
-    whether run serially or across any number of workers), sample ``n_worlds``
-    deterministic worlds, count-sketch the standard-WL tokens of each (a fixed
-    ``SketchWL`` with ``hash_seed``), and average the ``n_worlds`` sketches.
-    """
-
-    def __init__(self, *, n_worlds, wl_iterations, dimensions, hash_seed, rng_base):
-        self.n_worlds = int(n_worlds)
-        self.rng_base = int(rng_base)
-        self.dimensions = int(dimensions)
-        self.encoder = SketchWL(
-            wl_iterations=wl_iterations, dimensions=dimensions, hash_seed=hash_seed,
-        )
-
-    def encode_many(self, items) -> np.ndarray:
-        rows = []
-        for gi, graph in items:
-            rng = np.random.RandomState(self.rng_base + int(gi))
-            worlds = [_sample_possible_world(graph, rng) for _ in range(self.n_worlds)]
-            rows.append(self.encoder.encode_many(worlds).mean(axis=0))
-        return np.stack(rows, axis=0)
-
-
-def _mc_wl_embeddings(
-    graphs: Sequence[CSRGraph],
-    *,
-    n_worlds: int,
-    args,
-    hash_seed: int,
-    rng_seed: int,
-    show_progress: bool = False,
-    progress_every: int = 25,
-) -> np.ndarray:
-    
-    dims = args.sketch_dim if args.sketch_dim is not None else args.dimensions
-    wl = args.wl_iterations
-    items = list(enumerate(graphs))
-
-    def _make():
-        return _MCWLEncoder(
-            n_worlds=n_worlds, wl_iterations=wl, dimensions=dims,
-            hash_seed=hash_seed, rng_base=rng_seed,
-        )
-
-    if show_progress:
-        print(f"      [MC-WL-{n_worlds}] encoding {len(items)} graphs "
-              f"(sketch_jobs={args.sketch_jobs})", flush=True)
-    if not items:
-        return np.zeros((0, dims), dtype=np.float64)
-    return parallel_encode(_make, items, n_jobs=args.sketch_jobs)
 
 def run_classification(args, records, y, groups, n_classes, all_graphs,
                        urge_dir, urge_available, output_dir):
@@ -707,40 +643,6 @@ def run_classification(args, records, y, groups, n_classes, all_graphs,
                         del pw_model
                     gc.collect()
 
-            # --- MC-WL: unbiased Monte-Carlo PWS WL kernel (no Doc2Vec) ---
-            for n_worlds in args.n_worlds_list:
-                if not _method_enabled("MC-WL", args.methods):
-                    continue
-                mc_method = f"MC-WL-{n_worlds}"
-                print(f"\n    Running {mc_method}...", flush=True)
-                try:
-                    t0 = time.time()
-                    # Same fixed hash map (hash_seed=cv_seed) for train and test;
-                    # independent world-sampling RNGs (train vs test).
-                    X_train = _mc_wl_embeddings(
-                        train_graphs, n_worlds=n_worlds, args=args,
-                        hash_seed=cv_seed, rng_seed=args.seed,
-                        show_progress=args.progress, progress_every=args.progress_every)
-                    X_test = _mc_wl_embeddings(
-                        test_graphs, n_worlds=n_worlds, args=args,
-                        hash_seed=cv_seed, rng_seed=args.seed + 999,
-                        show_progress=args.progress, progress_every=args.progress_every)
-                    embed_time = time.time() - t0
-
-                    t0 = time.time()
-                    metrics, _, _, _ = evaluate_fold(X_train, X_test, y_train, y_test, args.classifier, n_classes)
-                    clf_time = time.time() - t0
-
-                    all_fold_results.append({
-                        "cv_seed": cv_seed, "fold": fold_idx, "method": mc_method,
-                        **metrics, "embedding_time_s": embed_time, "classifier_time_s": clf_time,
-                    })
-                    print(f"      Acc={metrics['accuracy']:.3f}, F1={metrics['f1_macro']:.3f}, Time={embed_time + clf_time:.1f}s")
-                except Exception as e:
-                    print(f"      FAILED: {e}", flush=True)
-                finally:
-                    gc.collect()
-
             # --- URGE ---
             if urge_available and _method_enabled("URGE", args.methods):
                 print("\n    Running URGE (node embeddings)...", flush=True)
@@ -851,32 +753,6 @@ def run_clustering(args, records, y, groups, n_classes, all_graphs,
                 print(f"    FAILED: {e}", flush=True)
             finally:
                 gc.collect()
-
-        # --- MC-WL: unbiased Monte-Carlo PWS WL kernel (no Doc2Vec) ---
-        for n_worlds in args.n_worlds_list:
-            if not _method_enabled("MC-WL", args.methods):
-                continue
-            mc_method = f"MC-WL-{n_worlds}"
-            print(f"\n  Running {mc_method}...", flush=True)
-            try:
-                t0 = time.time()
-                X = _mc_wl_embeddings(
-                    all_graphs, n_worlds=n_worlds, args=args,
-                    hash_seed=seed, rng_seed=args.seed + seed,
-                    show_progress=args.progress, progress_every=args.progress_every)
-                embed_time = time.time() - t0
-
-                clust = evaluate_clustering(X, y, n_classes, seed=seed)
-                all_results.append({
-                    "seed": seed, "method": mc_method,
-                    **clust, "embedding_time_s": embed_time,
-                })
-                print(f"    ARI={clust['ari']:.3f}, NMI={clust['nmi']:.3f}, V={clust['v_measure']:.3f}, Time={embed_time:.1f}s")
-            except Exception as e:
-                print(f"    FAILED: {e}", flush=True)
-            finally:
-                gc.collect()
-
 
     for n_worlds in args.n_worlds_list:
         if not _method_enabled("Possible-Worlds", args.methods):
@@ -1123,12 +999,10 @@ def parse_args():
     # Method selection
     parser.add_argument("--methods", type=str, default=None,
                         help="Comma-separated methods to run (case-insensitive). "
-                             "Choices: Sketch-WL, Sketch-EWL, Sketch-Mean, MC-WL, "
-                             "Possible-Worlds, URGE. Default: "
-                             "Sketch-WL,Sketch-Mean,Sketch-EWL,MC-WL,Possible-Worlds,URGE. "
-                             "Sketch-Mean is the paper's Sketch-EWL_mu ablation; MC-WL is "
-                             "the unbiased Monte-Carlo PWS WL-kernel comparator (swept over "
-                             "--n-worlds, like Possible-Worlds).")
+                             "Choices: Sketch-WL, Sketch-EWL, Sketch-Mean, "
+                             "Possible-Worlds, URGE. Default (paper Table 5): "
+                             "Sketch-WL,Sketch-Mean,Sketch-EWL,Possible-Worlds,URGE. "
+                             "Sketch-Mean is the paper's Sketch-EWL_mu ablation.")
     parser.add_argument("--sketch-jobs", type=int, default=1,
                         help="Parallel processes for the Sketch encoders' per-graph "
                              "encoding (-1 = all cores). Order-preserving and identical "
@@ -1142,10 +1016,10 @@ def parse_args():
                              "sketch methods only (Sketch-EWL/Sketch-Mean; default: match "
                              "--num-bins). Sketch-WL has no bins, so this does not affect it.")
 
-    # Possible Worlds / MC-WL
+    # Possible Worlds
     parser.add_argument("--n-worlds", type=str, default="10",
-                        help="Comma-separated world counts for Possible-Worlds and "
-                             "MC-WL (e.g. 10,50,100,1000).")
+                        help="Comma-separated world counts for Possible-Worlds "
+                             "(e.g. 10,50,100,1000).")
     parser.add_argument("--pw-clustering-max-worlds", type=int, default=100,
                         help="Skip Possible-Worlds CLUSTERING for k above this "
                              "(default 100). PW-1000 clustering is a multi-hour "
@@ -1173,9 +1047,9 @@ def parse_args():
     if args.methods:
         args.methods = [m.strip() for m in args.methods.split(",") if m.strip()]
     else:
-        # The WL sketch ladder vs the MC-WL kernel, Possible-Worlds, and URGE.
+        # Paper Table 5: the WL sketch ladder vs Possible-Worlds and URGE.
         args.methods = ["Sketch-WL", "Sketch-Mean", "Sketch-EWL",
-                        "MC-WL", "Possible-Worlds", "URGE"]
+                        "Possible-Worlds", "URGE"]
     return args
 
 
