@@ -1,17 +1,15 @@
 # E-WL: Sampling-Free Uncertain Graph Embeddings
-
-Reference implementation and experiment reproduction for the KDD submission
-*"Sketch-EWL: Embedding Whole Uncertain Graphs"* (a.k.a. *E-WL: Sampling-Free Uncertain Graph Embeddings*).
+KDD 2027 submission *"E-WL: Sampling-Free Uncertain Graph Embeddings*.
 
 Sketch-EWL embeds an entire uncertain (probabilistic) graph into a fixed-length
 vector with **no possible-world enumeration, no training, and no sampling**. Its
 two stages are both deterministic:
 
-1. **Expected-WL (E-WL)** — a probabilistic Weisfeiler–Lehman refinement that
+1. **Expected-WL (E-WL)**: a probabilistic Weisfeiler–Lehman refinement that
    colours each node by the closed-form **mean and variance** of its
    neighbourhood label counts (the exact first two Possible-World moments,
    computed in `O(T·|E|)` time), then bins and hashes them into a token.
-2. **Count-sketch encoder** — a fixed, data-independent signed count-sketch that
+2. **Count-sketch encoder**: a fixed, data-independent signed count-sketch that
    compresses the E-WL token multiset into a `d`-dimensional vector, independently
    per graph. Because the sketch is linear, E-WL's guarantees carry end-to-end to
    the final embedding.
@@ -170,15 +168,3 @@ python experiments/plot_sensitivity.py     # combine sweeps -> sensitivity_sketc
 python experiments/system_optimizations.py --output-dir results/engineering_benchmark
 python experiments/plot_system_optimizations.py
 ```
-
-## Design notes
-
-- **Standalone scripts.** Each experiment imports only from `sketch_ewl/`,
-  `baselines/`, `data/`, and `experiments/common.py` — never from another
-  experiment. The runtime monkey-patching used in the original code base
-  (swapping `run_method` / `embed_fold` / the classifier factory) is gone; the
-  patched code paths are now the only code paths.
-- **Shared helpers live once** in `experiments/common.py` (`spherical_kmeans`,
-  `eval_clustering`, `evaluate_fold`, dataset loaders).
-- **Only paper methods/datasets are included.** Baselines and generator modes
-  not reported in the paper were removed. No result artifacts are shipped.
