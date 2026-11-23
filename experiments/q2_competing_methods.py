@@ -7,7 +7,9 @@ Methods:
 2. Sketch-EWL        – Expected-WL tokens        -> count-sketch (variance)
 3. Sketch-Mean       – Expected-WL tokens        -> count-sketch (no variance) = Sketch-EWL_mu
 4. Possible Worlds   – Sample k worlds, Graph2Vec/Doc2Vec each, average (PW_k)
-5. URGE + mean/sum pool – URGE node embeddings aggregated by mean / sum
+5. PW-Sketch-WL      – Sample k worlds, Sketch-WL each, average (no Doc2Vec):
+                       Monte-Carlo estimate of the sketched per-world WL histogram
+6. URGE + mean/sum pool – URGE node embeddings aggregated by mean / sum
 
 Evaluation:
 - Supervised classification (StratifiedGroupKFold, linear SVM)
@@ -59,10 +61,9 @@ from sketch_ewl.parallel import parallel_encode
 
 from graph2vec import Graph2Vec
 
-# Q2 uses Unc_Patterns at 1K nodes (BA, m=2), 50 graphs/class, 5 classes.
-# Generate it with data/synthetic/generate_clustering_datasets.py
-# (--dataset-type unc_patterns_hard --n-nodes 1000); see the README.
-DEFAULT_DATASET = DATA_DIR / "synthetic" / "unc_patterns_hard_1k"
+# Q2 uses Unc_Patterns at 1K nodes (BA, m=2), 50 graphs/class, 5 classes,
+# shipped in data/synthetic/unc_patterns_1K (see the README for its index/cache).
+DEFAULT_DATASET = DATA_DIR / "synthetic" / "unc_patterns_1K"
 DEFAULT_OUTPUT_DIR = ROOT / "experiments" / "competing_methods" / "results"
 DEFAULT_URGE_DIR = ROOT / "third_party" / "URGE"
 
@@ -217,6 +218,90 @@ def possible_worlds_infer(
             )
 
     return graph_embeddings
+
+
+# ---------------------------------------------------------------------------
+# Possible-Worlds + Sketch-WL (training-free sampling baseline)
+# ---------------------------------------------------------------------------
+
+def _upper_edges(graph: CSRGraph) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    "Non-loop edges (u < v) with their probabilities, read once from the CSR."
+    rows = np.repeat(np.arange(graph.n_nodes, dtype=np.int64), np.diff(graph.indptr))
+    cols = np.asarray(graph.indices, dtype=np.int64)
+    mask = cols > rows
+    probs = None
+    if graph.edge_attributes is not None:
+        probs = graph.edge_attributes.get("prob")
+    if probs is None:
+        p = np.ones(int(mask.sum()), dtype=np.float64)
+    else:
+        p = np.nan_to_num(np.asarray(probs, dtype=np.float64)[mask], nan=0.0)
+    return rows[mask], cols[mask], p
+
+
+class PossibleWorldsSketchWL:
+    """Average the Sketch-WL embedding over k sampled possible worlds.
+
+    Unbiased Monte-Carlo estimate of S E_w[c_WL(G_w)], the count-sketch of the
+    expected per-world WL token histogram. It uses the same deterministic WL
+    tokens and the same count-sketch as Sketch-WL, with no Doc2Vec, so it
+    isolates sampling quality from Graph2Vec training effects.
+
+    Worlds come from a per-graph RNG keyed on (sample_seed, graph id), so each
+    embedding is independent of the split and of processing order: fit == infer.
+    Sampling matches _sample_possible_world (independent Bernoulli per edge),
+    vectorised over edges. encode_many takes (graph_id, graph) pairs.
+    """
+
+    def __init__(self, *, n_worlds: int, wl_iterations: int, dimensions: int,
+                 hash_seed: int, sample_seed: int) -> None:
+        self.n_worlds = int(n_worlds)
+        self.sample_seed = int(sample_seed)
+        self.sketch = SketchWL(
+            wl_iterations=wl_iterations, dimensions=dimensions, hash_seed=hash_seed,
+        )
+
+    def encode_many(self, items: List[Tuple[int, CSRGraph]]) -> np.ndarray:
+        out = np.zeros((len(items), self.sketch.dimensions), dtype=np.float64)
+        for i, (gid, graph) in enumerate(items):
+            rng = np.random.default_rng([self.sample_seed, int(gid)])
+            src, dst, p = _upper_edges(graph)
+            for _ in range(self.n_worlds):
+                keep = rng.random(p.shape[0]) < p
+                # from_edge_index symmetrises and re-adds one self-loop per node.
+                world = from_edge_index(n_nodes=graph.n_nodes, src=src[keep], dst=dst[keep])
+                out[i] += self.sketch.encode_many([world])[0]
+            out[i] /= self.n_worlds
+        return out
+
+
+# Training-free and per-graph seeded, so the corpus is embedded once per k and
+# reused by every CV fold and clustering seed. Value: (embeddings, seconds).
+_PW_SKETCH_CACHE: Dict[int, Tuple[np.ndarray, float]] = {}
+
+
+def _pw_sketch_embeddings(all_graphs: Sequence[CSRGraph], n_worlds: int, args,
+                          output_dir: Path) -> Tuple[np.ndarray, float]:
+    "Embed the whole corpus with PW-Sketch-WL (cached per k; saved as .npy)."
+    if n_worlds not in _PW_SKETCH_CACHE:
+        dims = args.sketch_dim if args.sketch_dim is not None else args.dimensions
+
+        def _make():
+            return PossibleWorldsSketchWL(
+                n_worlds=n_worlds, wl_iterations=args.wl_iterations,
+                dimensions=dims, hash_seed=args.seed, sample_seed=args.seed,
+            )
+
+        t0 = time.time()
+        X = parallel_encode(_make, list(enumerate(all_graphs)), n_jobs=args.sketch_jobs)
+        _PW_SKETCH_CACHE[n_worlds] = (X, time.time() - t0)
+
+        emb_dir = output_dir / "pw_sketch_wl"
+        emb_dir.mkdir(parents=True, exist_ok=True)
+        np.save(emb_dir / f"k{n_worlds}.npy", X)
+        print(f"    [PW-Sketch-WL-{n_worlds}] corpus embedded in "
+              f"{_PW_SKETCH_CACHE[n_worlds][1]:.1f}s", flush=True)
+    return _PW_SKETCH_CACHE[n_worlds]
 
 
 # ---------------------------------------------------------------------------
@@ -574,6 +659,32 @@ def run_classification(args, records, y, groups, n_classes, all_graphs,
                 finally:
                     gc.collect()
 
+            # --- PW-Sketch-WL (training-free; corpus embedded once per k) ---
+            # embedding_time_s is the whole-corpus time, i.e. the same train+test
+            # coverage as the Sketch-* rows above.
+            if _method_enabled("PW-Sketch-WL", args.methods):
+                for n_worlds in args.n_worlds_list:
+                    pw_method = f"PW-Sketch-WL-{n_worlds}"
+                    print(f"\n    Running {pw_method}...", flush=True)
+                    try:
+                        X_all, embed_time = _pw_sketch_embeddings(
+                            all_graphs, n_worlds, args, output_dir)
+
+                        t0 = time.time()
+                        metrics, _, _, _ = evaluate_fold(
+                            X_all[train_idx], X_all[test_idx],
+                            y_train, y_test, args.classifier, n_classes)
+                        clf_time = time.time() - t0
+
+                        all_fold_results.append({
+                            "cv_seed": cv_seed, "fold": fold_idx, "method": pw_method,
+                            **metrics, "embedding_time_s": embed_time, "classifier_time_s": clf_time,
+                        })
+                        print(f"      Acc={metrics['accuracy']:.3f}, F1={metrics['f1_macro']:.3f}, "
+                              f"EmbedTime(corpus)={embed_time:.1f}s")
+                    except Exception as e:
+                        print(f"      FAILED: {e}", flush=True)
+
             # --- Possible Worlds ---
             for n_worlds in args.n_worlds_list:
                 if not _method_enabled("Possible-Worlds", args.methods):
@@ -805,6 +916,25 @@ def run_clustering(args, records, y, groups, n_classes, all_graphs,
                 del pw_model
             gc.collect()
 
+    if _method_enabled("PW-Sketch-WL", args.methods):
+        for n_worlds in args.n_worlds_list:
+            pw_method = f"PW-Sketch-WL-{n_worlds}"
+            print(f"\n  Running {pw_method} (clustering)...", flush=True)
+            try:
+                X, embed_time = _pw_sketch_embeddings(all_graphs, n_worlds, args, output_dir)
+                aris = []
+                for kseed in args.clustering_seeds:
+                    clust = evaluate_clustering(X, y, n_classes, seed=kseed)
+                    all_results.append({
+                        "seed": kseed, "method": pw_method,
+                        **clust, "embedding_time_s": embed_time,
+                    })
+                    aris.append(clust["ari"])
+                print(f"    ARI={np.mean(aris):.3f} (mean over {len(aris)} KMeans seeds), "
+                      f"embed_time={embed_time:.1f}s")
+            except Exception as e:
+                print(f"    FAILED: {e}", flush=True)
+
     if urge_available and _method_enabled("URGE", args.methods):
         print("\n  Running URGE (node embeddings on all graphs)...", flush=True)
         try:
@@ -1000,9 +1130,10 @@ def parse_args():
     parser.add_argument("--methods", type=str, default=None,
                         help="Comma-separated methods to run (case-insensitive). "
                              "Choices: Sketch-WL, Sketch-EWL, Sketch-Mean, "
-                             "Possible-Worlds, URGE. Default (paper Table 5): "
-                             "Sketch-WL,Sketch-Mean,Sketch-EWL,Possible-Worlds,URGE. "
-                             "Sketch-Mean is the paper's Sketch-EWL_mu ablation.")
+                             "Possible-Worlds, PW-Sketch-WL, URGE. Default (paper Table 5): "
+                             "Sketch-WL,Sketch-Mean,Sketch-EWL,Possible-Worlds,PW-Sketch-WL,URGE. "
+                             "Sketch-Mean is the paper's Sketch-EWL_mu ablation. "
+                             "PW-Sketch-WL uses the --n-worlds list and --sketch-jobs.")
     parser.add_argument("--sketch-jobs", type=int, default=1,
                         help="Parallel processes for the Sketch encoders' per-graph "
                              "encoding (-1 = all cores). Order-preserving and identical "
@@ -1049,7 +1180,7 @@ def parse_args():
     else:
         # Paper Table 5: the WL sketch ladder vs Possible-Worlds and URGE.
         args.methods = ["Sketch-WL", "Sketch-Mean", "Sketch-EWL",
-                        "Possible-Worlds", "URGE"]
+                        "Possible-Worlds", "PW-Sketch-WL", "URGE"]
     return args
 
 

@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Logs
+*.log
+
+# Experiment outputs (default output folders of the scripts)
+results/
+experiments/results/
+experiments/competing_methods/
+experiments/plots/
+results_sensitivity_sketch/
+sensitivity_sketch.pdf
+
+# Derived data and caches
+**/_csr_memmap_cache/
+data/synthetic/**/labels.csv
+# generated synthetic datasets (only the two shipped ones are tracked)
+data/synthetic/*/
+!data/synthetic/unc_patterns_1K/
+!data/synthetic/unc_patterns_10K/
+
+# External data and binaries (see data/netrepo/README.md and third_party/URGE/README.md)
+data/netrepo/*/
+third_party/URGE/*
+!third_party/URGE/README.md

@@ -5,12 +5,21 @@ Q1 — Supervised brain-network classification (paper Table 4).
 Fully inductive protocol (fit on train fold, infer held-out): each method embeds
 every graph with no class information, evaluated by 5-fold stratified CV repeated
 10x (50 folds). Edge probabilities are read directly from the imaging — FC:
-p=|Pearson r|; SC: p=gFA/max(gFA) — and edges with p<0.2 are dropped.
+p=|Pearson r|; SC: p=gFA/max(gFA) — and edges with p<threshold (default 0.2)
+are dropped; p=0 entries are never edges (threshold 0 keeps every p>0 edge).
 
 Usage:
   python q1_brain_classification.py                       # paper defaults (RF-300)
   python q1_brain_classification.py --datasets D1 --n-repeats 2   # quick test
   python q1_brain_classification.py --methods Sketch-EWL Graph2Vec
+  # Edge-threshold sweep (appendix Table 7); tau=0.2 is the default run above
+  python q1_brain_classification.py --threshold 0.1 \
+      --methods Graph2Vec Sketch-WL Sketch-EWL-mu Sketch-EWL
+  # Leave-one-subject-out (LOSO) on D1 (26 subjects) and D2 (23 subjects)
+  python q1_brain_classification.py --group-by-subject --datasets D1 \
+      --n-splits 26 --n-repeats 1 --methods Sketch-WL Sketch-EWL-mu Sketch-EWL
+  python q1_brain_classification.py --group-by-subject --datasets D2 \
+      --n-splits 23 --n-repeats 1 --methods Sketch-WL Sketch-EWL-mu Sketch-EWL
 """
 
 from __future__ import annotations
@@ -26,7 +35,7 @@ import numpy as np
 import networkx as nx
 import pandas as pd
 from scipy import stats as sp_stats
-from sklearn.model_selection import RepeatedStratifiedKFold
+from sklearn.model_selection import RepeatedStratifiedKFold, StratifiedGroupKFold
 from sklearn.svm import SVC
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
@@ -54,9 +63,11 @@ from gine_moment import GINEMomentEmbedder
 from infograph_moment import InfoGraphGINEMomentEmbedder
 from pna import PNAEmbedder
 
-# ── Hyperparameters (paper Sec. 4.1.3-4.1.4) ─────────────────────────────────
+# ── Hyperparameters (paper Sec. 4.1.3) ───────────────────────────────────────
 # Doc2Vec width; the count-sketch dimension matches this for a fair pooler swap.
 DOC2VEC_PARAMS = dict(dimensions=256, epochs=100, min_count=3)
+# Doc2Vec learning rate for Graph2Vec on the brain corpora (Table 4).
+GRAPH2VEC_LR = 0.02
 # Expected-WL: brain operating point.
 EWL_PARAMS = dict(wl_iterations=1, num_bins=32)
 
@@ -77,7 +88,7 @@ def fc_matrix_to_graph(matrix: np.ndarray, threshold: float = 0.2) -> dict:
     probs = np.clip(np.abs(mat), 0.0, 1.0)
     rows, cols = np.triu_indices(N, k=1)
     edge_probs = probs[rows, cols]
-    keep = edge_probs >= threshold
+    keep = (edge_probs >= threshold) & (edge_probs > 0)
     return {
         "n_nodes": int(N),
         "src": rows[keep].astype(np.int64),
@@ -96,7 +107,7 @@ def sc_matrix_to_graph(matrix: np.ndarray, threshold: float = 0.2) -> dict:
     probs = np.clip(mat_nn / mx if mx > 0 else mat_nn, 0.0, 1.0)
     rows, cols = np.triu_indices(N, k=1)
     edge_probs = probs[rows, cols]
-    keep = edge_probs >= threshold
+    keep = (edge_probs >= threshold) & (edge_probs > 0)
     return {
         "n_nodes": int(N),
         "src": rows[keep].astype(np.int64),
@@ -105,29 +116,39 @@ def sc_matrix_to_graph(matrix: np.ndarray, threshold: float = 0.2) -> dict:
     }
 
 
-def load_d1(data_root: Path) -> Tuple[list, np.ndarray]:
+def load_d1(data_root: Path, threshold: float = 0.2) -> Tuple[list, np.ndarray]:
     "D1: propofol deep sedation. base (0) vs LOR (1)."
     d = data_root / "D1_propofol_sedation"
     graphs, labels = [], []
     for f in sorted(d.glob("*_FC.1D")):
         mat = np.loadtxt(f, delimiter=",")
-        graphs.append(fc_matrix_to_graph(mat, threshold=0.2))
+        graphs.append(fc_matrix_to_graph(mat, threshold=threshold))
         labels.append(1 if "_LOR_" in f.name else 0)
     return graphs, np.array(labels)
 
 
-def load_d2(data_root: Path) -> Tuple[list, np.ndarray]:
+def load_d2(data_root: Path, threshold: float = 0.2) -> Tuple[list, np.ndarray]:
     "D2: propofol general anesthesia. base (0) vs LOR (1)."
     d = data_root / "D2_propofol_anesthesia"
     graphs, labels = [], []
     for f in sorted(d.glob("*_FC.1D")):
         mat = np.loadtxt(f, delimiter=",")
-        graphs.append(fc_matrix_to_graph(mat, threshold=0.2))
+        graphs.append(fc_matrix_to_graph(mat, threshold=threshold))
         labels.append(1 if "_LOR_" in f.name else 0)
     return graphs, np.array(labels)
 
 
-def load_d3_d4(data_root: Path) -> Tuple[list, np.ndarray, list, np.ndarray]:
+def propofol_subject_ids(data_root: Path, folder: str) -> np.ndarray:
+    """Subject id of each D1/D2 graph, in the same order as load_d1 / load_d2.
+
+    Files are <subject>_{base,LOR}_FC.1D, so every subject contributes one awake
+    and one LOR graph. Used only by --group-by-subject.
+    """
+    files = sorted((data_root / folder).glob("*_FC.1D"))
+    return np.array([f.name.split("_")[0] for f in files])
+
+
+def load_d3_d4(data_root: Path, threshold: float = 0.2) -> Tuple[list, np.ndarray, list, np.ndarray]:
     "D3: FC_correlation at 234 ROIs; D4: SC_gFA at 463 ROIs. ctrl (0) vs schz (1)."
     import h5py
 
@@ -149,9 +170,9 @@ def load_d3_d4(data_root: Path) -> Tuple[list, np.ndarray, list, np.ndarray]:
                 matrices_3d = parcel_to_arr[parcellation]
                 for i in range(matrices_3d.shape[0]):
                     if modality.startswith("FC"):
-                        g = fc_matrix_to_graph(matrices_3d[i], threshold=0.2)
+                        g = fc_matrix_to_graph(matrices_3d[i], threshold=threshold)
                     else:
-                        g = sc_matrix_to_graph(matrices_3d[i], threshold=0.2)
+                        g = sc_matrix_to_graph(matrices_3d[i], threshold=threshold)
                     graphs.append(g)
                     labels.append(label)
             return graphs, np.array(labels)
@@ -185,8 +206,8 @@ CLASSIFIER_CHOICES = [
 
 def make_classifier(kind, random_state, *, svm_c=1.0, svm_gamma="scale",
                     rf_estimators=300, knn_k=5):
-    "Build the downstream classifier. Every option supports predict_proba
-    (needed for the AUC column)."
+    """Build the downstream classifier. Every option supports predict_proba
+    (needed for the AUC column)."""
     if kind == "rf":
         return RandomForestClassifier(n_estimators=rf_estimators,
                                       random_state=random_state)
@@ -221,10 +242,11 @@ def _pick_gnn_device_and_batch(nx_graphs, batch_size=64):
     return "cuda", bs
 
 
-def _make_ewl_factory(use_variance, seed, sketch_jobs):
+def _make_ewl_factory(use_variance, seed, sketch_jobs, num_bins=None, dims=None):
+    """num_bins / dims override the paper defaults (used by --sketch-config)."""
     wl = EWL_PARAMS["wl_iterations"]
-    nb = EWL_PARAMS["num_bins"]
-    dims = DOC2VEC_PARAMS["dimensions"]
+    nb = num_bins if num_bins is not None else EWL_PARAMS["num_bins"]
+    dims = dims if dims is not None else DOC2VEC_PARAMS["dimensions"]
     deg_mu, deg_unc, mass_mu, mass_unc = make_bin_edges(wl, nb, "log")
 
     def _make():
@@ -239,27 +261,37 @@ def _make_ewl_factory(use_variance, seed, sketch_jobs):
 
 def embed_fold(method, train_graphs, test_graphs, train_nx, test_nx,
                workers, seed, gine_hidden, gine_layers, gine_epochs,
-               sketch_jobs=1):
-    "Fit `method` on the training split; return (X_train, X_test).
+               sketch_jobs=1, sketch_kw=None):
+    """Fit `method` on the training split; return (X_train, X_test).
 
     The count-sketch encoders are deterministic and training-free, so the same
     fixed map embeds train and test (fit == infer). The learned baselines fit on
     the training fold only and infer held-out graphs — no held-out graph
     influences any embedding.
-    "
+
+    sketch_kw (optional, sketch methods only): num_bins / dims overrides and
+    l2=True to L2-normalise each sketch before the scaler, as the paper-era
+    runs (--l2-normalize in the old harness) did. None = paper defaults.
+    """
+    sketch_kw = sketch_kw or {}
+    l2 = sketch_kw.get("l2", False)
+
     # ── Expected-WL count-sketch: Sketch-EWL / Sketch-EWL-mu ──
     if method in SKETCH_EWL_CONFIGS:
-        make = _make_ewl_factory(SKETCH_EWL_CONFIGS[method], seed, sketch_jobs)
+        make = _make_ewl_factory(SKETCH_EWL_CONFIGS[method], seed, sketch_jobs,
+                                 sketch_kw.get("num_bins"), sketch_kw.get("dims"))
         X_train = parallel_encode(make, [to_csr_graph(g) for g in train_graphs],
                                   n_jobs=sketch_jobs)
         X_test = parallel_encode(make, [to_csr_graph(g) for g in test_graphs],
                                  n_jobs=sketch_jobs)
+        if l2:
+            X_train, X_test = normalize(X_train, norm="l2"), normalize(X_test, norm="l2")
         return X_train, X_test
 
     # ── Deterministic-WL count-sketch: Sketch-WL ──
     if method == "Sketch-WL":
         wl = EWL_PARAMS["wl_iterations"]
-        dims = DOC2VEC_PARAMS["dimensions"]
+        dims = sketch_kw.get("dims") or DOC2VEC_PARAMS["dimensions"]
 
         def _make_sketch_wl():
             return SketchWL(wl_iterations=wl, dimensions=dims, hash_seed=seed)
@@ -268,13 +300,16 @@ def embed_fold(method, train_graphs, test_graphs, train_nx, test_nx,
                                   n_jobs=sketch_jobs)
         X_test = parallel_encode(_make_sketch_wl, [to_csr_graph(g) for g in test_graphs],
                                  n_jobs=sketch_jobs)
+        if l2:
+            X_train, X_test = normalize(X_train, norm="l2"), normalize(X_test, norm="l2")
         return X_train, X_test
 
     # ── Graph2Vec (Doc2Vec on deterministic-WL tokens; probability-blind) ──
     if method == "Graph2Vec":
         model = Graph2Vec(
             wl_iterations=EWL_PARAMS["wl_iterations"],
-            **DOC2VEC_PARAMS, workers=workers, seed=seed, show_progress=False)
+            **DOC2VEC_PARAMS, learning_rate=GRAPH2VEC_LR,
+            workers=workers, seed=seed, show_progress=False)
         model.fit(_to_binary(train_graphs))
         return model.get_embedding(), model.infer(_to_binary(test_graphs))
 
@@ -355,18 +390,37 @@ def wilcoxon_test(a, b):
     return float(stat), float(p)
 
 
+def _subject_grouped_splits(labels, groups, n_splits, n_repeats, base_seed):
+    """Subject-level analogue of RepeatedStratifiedKFold: one StratifiedGroupKFold
+    per repeat (seed base_seed + r), so a subject's graphs never straddle
+    train/test. Same n_splits x n_repeats fold count as the paper protocol."""
+    X = np.zeros(len(labels))
+    for r in range(n_repeats):
+        sgkf = StratifiedGroupKFold(n_splits=n_splits, shuffle=True,
+                                    random_state=base_seed + r)
+        for train_idx, test_idx in sgkf.split(X, labels, groups):
+            assert not set(groups[train_idx]) & set(groups[test_idx])
+            yield train_idx, test_idx
+
+
 def evaluate_inductive_cv(methods, graphs, nx_graphs, labels, n_classes,
                           classifier_kind, classifier_kw,
                           n_splits=5, n_repeats=10, base_seed=42,
                           workers=4, gine_hidden=64, gine_layers=4,
-                          gine_epochs=100, sketch_jobs=1):
-    """Embed inside each fold (fit on train, infer on test), then classify."""
-    rskf = RepeatedStratifiedKFold(
-        n_splits=n_splits, n_repeats=n_repeats, random_state=base_seed)
+                          gine_epochs=100, sketch_jobs=1, groups=None, sketch_kw=None):
+    """Embed inside each fold (fit on train, infer on test), then classify.
+
+    groups=None is the paper protocol; passing subject ids splits by subject."""
+    if groups is None:
+        rskf = RepeatedStratifiedKFold(
+            n_splits=n_splits, n_repeats=n_repeats, random_state=base_seed)
+        splits = rskf.split(np.zeros(len(labels)), labels)
+    else:
+        splits = _subject_grouped_splits(labels, groups, n_splits, n_repeats, base_seed)
 
     rows = []
     n_folds_total = n_splits * n_repeats
-    for fold_idx, (train_idx, test_idx) in enumerate(rskf.split(np.zeros(len(labels)), labels)):
+    for fold_idx, (train_idx, test_idx) in enumerate(splits):
         train_graphs = [graphs[i] for i in train_idx]
         test_graphs = [graphs[i] for i in test_idx]
         train_nx = [nx_graphs[i] for i in train_idx]
@@ -377,7 +431,7 @@ def evaluate_inductive_cv(methods, graphs, nx_graphs, labels, n_classes,
             X_train, X_test = embed_fold(
                 method, train_graphs, test_graphs, train_nx, test_nx,
                 workers, base_seed, gine_hidden, gine_layers, gine_epochs,
-                sketch_jobs=sketch_jobs)
+                sketch_jobs=sketch_jobs, sketch_kw=sketch_kw)
 
             scaler = StandardScaler().fit(X_train)
             X_tr = scaler.transform(X_train)
@@ -412,10 +466,31 @@ def evaluate_inductive_cv(methods, graphs, nx_graphs, labels, n_classes,
 
     return pd.DataFrame(rows)
 
+def _sketch_kw_for(ds_name, sketch_config, l2_normalize):
+    """Sketch overrides for one dataset; None when nothing is overridden."""
+    kw = {}
+    if ds_name in sketch_config:
+        kw["num_bins"], kw["dims"] = sketch_config[ds_name]
+    if l2_normalize:
+        kw["l2"] = True
+    return kw or None
+
+
+def _parse_sketch_config(items):
+    """['D2=64:512', ...] -> {'D2': (64, 512), ...}"""
+    out = {}
+    for item in items or []:
+        ds, nb_d = item.split("=")
+        nb, d = nb_d.split(":")
+        out[ds] = (int(nb), int(d))
+    return out
+
+
 def main(output_dir="results/q1_brain_classification", seed=42, n_splits=5,
          n_repeats=10, workers=4, gine_hidden=64, gine_layers=4, gine_epochs=100,
          methods=None, which_datasets=None, classifier="rf", classifier_kw=None,
-         sketch_jobs=1):
+         sketch_jobs=1, threshold=0.2, group_by_subject=False,
+         l2_normalize=False, sketch_config=None):
     methods = methods or ALL_METHODS
     classifier_kw = classifier_kw or {}
     data_root = DATA_DIR / "brain" / "data"
@@ -429,11 +504,18 @@ def main(output_dir="results/q1_brain_classification", seed=42, n_splits=5,
     print(f"Methods: {methods}")
     print(f"EWL params: {EWL_PARAMS}, Doc2Vec params: {DOC2VEC_PARAMS}")
     print(f"Downstream classifier: {classifier} {classifier_kw}")
+    print(f"Edge-probability threshold: keep p >= {threshold} (and p > 0)")
+    # Optional sketch overrides (WL-sketch methods only): per-dataset
+    # (num_bins, dims) from --sketch-config, and --l2-normalize.
+    sketch_config = sketch_config or {}
+    if l2_normalize or sketch_config:
+        print(f"Sketch overrides: l2_normalize={l2_normalize}, per-dataset "
+              f"(num_bins, dims)={sketch_config or 'defaults'}")
 
     print("\nLoading datasets ...")
-    d1_graphs, d1_labels = load_d1(data_root)
-    d2_graphs, d2_labels = load_d2(data_root)
-    d3_graphs, d3_labels, d4_graphs, d4_labels = load_d3_d4(data_root)
+    d1_graphs, d1_labels = load_d1(data_root, threshold)
+    d2_graphs, d2_labels = load_d2(data_root, threshold)
+    d3_graphs, d3_labels, d4_graphs, d4_labels = load_d3_d4(data_root, threshold)
     datasets = {
         "D1": (d1_graphs, d1_labels),
         "D2": (d2_graphs, d2_labels),
@@ -442,6 +524,17 @@ def main(output_dir="results/q1_brain_classification", seed=42, n_splits=5,
     }
     if which_datasets:
         datasets = {k: v for k, v in datasets.items() if k in set(which_datasets)}
+
+    # --group-by-subject: D1/D2 hold an awake + LOR scan per subject. D3/D4 have
+    # one graph per subject, so they keep the paper protocol either way.
+    subject_groups = {}
+    if group_by_subject:
+        subject_groups = {
+            "D1": propofol_subject_ids(data_root, "D1_propofol_sedation"),
+            "D2": propofol_subject_ids(data_root, "D2_propofol_anesthesia"),
+        }
+        for name, s in subject_groups.items():
+            print(f"  {name}: splitting by subject ({len(set(s.tolist()))} subjects)")
     for name, (g, l) in datasets.items():
         n_edges = [len(x["src"]) for x in g]
         print(f"  {name}: {len(g)} graphs, {g[0]['n_nodes']} nodes, "
@@ -459,7 +552,9 @@ def main(output_dir="results/q1_brain_classification", seed=42, n_splits=5,
             methods, graphs, nx_graphs, labels, n_classes,
             classifier, classifier_kw,
             n_splits, n_repeats, seed,
-            workers, gine_hidden, gine_layers, gine_epochs, sketch_jobs)
+            workers, gine_hidden, gine_layers, gine_epochs, sketch_jobs,
+            groups=subject_groups.get(ds_name),
+            sketch_kw=_sketch_kw_for(ds_name, sketch_config, l2_normalize))
         df["dataset"] = ds_name
         all_folds.append(df)
         print(f"  [{ds_name}] embedded+evaluated in {time.time()-t0:.1f}s")
@@ -472,7 +567,7 @@ def main(output_dir="results/q1_brain_classification", seed=42, n_splits=5,
             m, s = sub["accuracy"].mean(), sub["accuracy"].std()
             am, a_s = sub["auc"].mean(), sub["auc"].std()
             all_summary.append({
-                "dataset": ds_name, "method": mname,
+                "threshold": threshold, "dataset": ds_name, "method": mname,
                 "accuracy_mean": round(m, 3), "accuracy_std": round(s, 3),
                 "auc_mean": round(am, 3), "auc_std": round(a_s, 3)})
             print(f"  {mname:<15} {m:.3f} +/- {s:.3f}    {am:.3f} +/- {a_s:.3f}")
@@ -529,6 +624,19 @@ if __name__ == "__main__":
                    help="n_estimators for --classifier rf (paper: 300).")
     p.add_argument("--knn-k", type=int, default=5,
                    help="n_neighbors for --classifier knn.")
+    p.add_argument("--threshold", type=float, default=0.2,
+                   help="Drop edges with probability below this (paper: 0.2). "
+                        "0 keeps every edge with p > 0.")
+    p.add_argument("--group-by-subject", action="store_true",
+                   help="Split D1/D2 CV folds by subject (StratifiedGroupKFold "
+                        "per repeat). Off (default) = paper protocol. D3/D4 unaffected.")
+    p.add_argument("--l2-normalize", action="store_true",
+                   help="L2-normalise WL-sketch vectors (Sketch-WL/-EWL/-EWL-mu) "
+                        "before the scaler, as the paper-era runs did. Off by default.")
+    p.add_argument("--sketch-config", nargs="+", default=None, metavar="DS=NBIN:DIM",
+                   help="Per-dataset (num_bins, sketch dim) for the WL-sketch "
+                        "methods, e.g. D2=64:512 D4=16:512. Unlisted datasets keep "
+                        "the defaults (32:256).")
     a = p.parse_args()
 
     try:
@@ -541,4 +649,5 @@ if __name__ == "__main__":
 
     main(a.output, a.seed, a.n_splits, a.n_repeats, a.workers,
          a.gine_hidden, a.gine_layers, a.gine_epochs, a.methods, a.datasets,
-         a.classifier, classifier_kw, a.sketch_jobs)
+         a.classifier, classifier_kw, a.sketch_jobs, a.threshold,
+         a.group_by_subject, a.l2_normalize, _parse_sketch_config(a.sketch_config))

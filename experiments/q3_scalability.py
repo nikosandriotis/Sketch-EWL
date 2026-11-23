@@ -6,13 +6,13 @@ memory, vocabulary size, and phase breakdown.  Produces scatter plots of
 runtime and slowdown vs. graph size, plus a summary table of representative
 graphs.
 
-Requires the CSR memmap cache to be built first:
-    uv run python ../data/build_uncertain_graphs_csr_cache.py \
-        --dataset ../data/netrepo/netrepo_uncertain_graph \
-        --skip-existing
+Requires the CSR memmap cache to be built first (from the repo root):
+    python data/build_csr_cache.py \
+        --dataset data/netrepo/uncertain_graphs_dataset --skip-existing
 
 Usage:
-    uv run python experiments/run_realworld_scalability.py
+    python experiments/q3_scalability.py              # run + plot (paper Fig. 3)
+    python experiments/q3_scalability.py --plot-only  # re-plot from saved CSV
 """
 
 import argparse
@@ -48,7 +48,7 @@ from csr_io import (
 
 DATASET_DIR = DATA_DIR / "netrepo" / "uncertain_graphs_dataset"
 RESULTS_DIR = Path(__file__).parent / "results"
-PLOTS_DIR = Path(__file__).parent / "plots_sigmod"
+PLOTS_DIR = Path(__file__).parent / "plots"
 
 N_CPUS = os.cpu_count() or 4
 

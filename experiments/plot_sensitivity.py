@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 r"""
-plot_sensitivity_sketch.py — one-column A* appendix figure for the Sketch-EWL
+plot_sensitivity.py — one-column appendix figure (paper Fig. 4) for the Sketch-EWL
 hyperparameter ablation (N_bin, d).
 
 Two panels, each using the encoding that best fits its story:
@@ -10,14 +10,14 @@ Two panels, each using the encoding that best fits its story:
       operating d, Sketch-EWL (solid) vs Sketch-EWL_mu (dashed) — the variance
       benefit on real data plus robustness around the default N_bin.
 
-Reads the pivot CSVs written by Q4_sensitivity_sketch.py:
+Reads the pivot CSVs written by sensitivity.py:
   synthetic: <synth-dir>/clustering_pivot_ari_Sketch-EWL.csv
   brain:     <brain-dir>/classification_pivot_f1_macro_Sketch-EWL{,_mu}.csv
-Emits a PDF sized to \columnwidth. Run on the VM (needs matplotlib/pandas).
+Emits a PDF sized to \columnwidth.
 
 Usage:
-  python plot_sensitivity_sketch.py
-  python plot_sensitivity_sketch.py --out sensitivity_sketch.pdf --brain-d 256
+  python experiments/plot_sensitivity.py
+  python experiments/plot_sensitivity.py --out sensitivity_sketch.pdf --brain-d 256
 """
 from __future__ import annotations
 
@@ -51,9 +51,9 @@ def _brain_slice(brain_dirs, method, d):
 
 def main():
     ap = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    ap.add_argument("--synth-dir", default="Q4_sensitivity_synthetic_results")
+    ap.add_argument("--synth-dir", default="results_sensitivity_sketch/synthetic")
     ap.add_argument("--brain-dirs", nargs="+",
-                    default=[f"Q4_sensitivity_brain_D{i}" for i in (1, 2, 3, 4)])
+                    default=[f"results_sensitivity_sketch/brain_D{i}" for i in (1, 2, 3, 4)])
     ap.add_argument("--brain-d", type=int, default=256,
                     help="operating d for the brain N_bin slice")
     ap.add_argument("--default-nbin", type=int, default=32)

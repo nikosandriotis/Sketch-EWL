@@ -1,5 +1,17 @@
 # E-WL: Sampling-Free Uncertain Graph Embeddings
-KDD 2027 submission *"E-WL: Sampling-Free Uncertain Graph Embeddings*.
+
+Official code and data for the paper
+
+> **E-WL: Sampling-Free Uncertain Graph Embeddings**
+> Nikolaos Andriotis (National Technical University of Athens),
+> Dimitrios Tsoumakos (National Technical University of Athens),
+> Arijit Khan (Bowling Green State University),
+> Yllka Velaj (University of Vienna).
+> *Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD 2027)*, San Jose, CA, USA, August 2027.
+
+Paper (ACM DL): *DOI coming soon* · Extended version with full proofs and additional experiments (arXiv): *coming soon*
+
+## Overview
 
 Sketch-EWL embeds an entire uncertain (probabilistic) graph into a fixed-length
 vector with **no possible-world enumeration, no training, and no sampling**. Its
@@ -7,164 +19,236 @@ two stages are both deterministic:
 
 1. **Expected-WL (E-WL)**: a probabilistic Weisfeiler–Lehman refinement that
    colours each node by the closed-form **mean and variance** of its
-   neighbourhood label counts (the exact first two Possible-World moments,
+   neighbourhood label counts (the exact first two possible-world moments,
    computed in `O(T·|E|)` time), then bins and hashes them into a token.
 2. **Count-sketch encoder**: a fixed, data-independent signed count-sketch that
    compresses the E-WL token multiset into a `d`-dimensional vector, independently
-   per graph. Because the sketch is linear, E-WL's guarantees carry end-to-end to
-   the final embedding.
+   per graph. Because the sketch is linear, E-WL's guarantees carry over to the
+   final embedding.
 
 ## Repository structure
 
 ```
 Sketch-EWL/
-├── sketch_ewl/                     core package (our method)
-│   ├── wl.py                         E-WL (ExpectedWLHashing, Alg. 1) + standard WL
-│   ├── encoder.py                    count-sketch encoder = Sketch-EWL / Sketch-EWL_mu
-│   ├── sketch_wl.py                  Sketch-WL (det. WL + our count-sketch pooler)
-│   ├── graph.py                      CSRGraph container + converters
-│   ├── io.py                         probabilistic edge-list loader
-│   └── parallel.py                   order-preserving across-graph parallel encoding
-│
-├── baselines/                      baseline methods (Tables 3-5)
-│   ├── graph2vec.py                  Graph2Vec (deterministic-WL + Doc2Vec)
-│   ├── gine.py / gine_moment.py      GINE, GINE-moment
-│   ├── infograph.py / infograph_moment.py   InfoGraph (IG), IG-moment
-│   ├── pna.py                        GINE-PNA (multi-aggregator)
-│   ├── pyg_convert.py                CSR -> PyG conversion helpers
-│   └── nx_expected_wl.py             NetworkX+dense E-WL (App. E dense baseline)
-│
-├── third_party/
-│   ├── URGE/README.md                how to build the URGE binaries (Q2)
-│   └── pna/                          vendored PNA reference layers
-│
+├── sketch_ewl/                       core package (our method)
+│   ├── wl.py                           E-WL (Algorithm 1) + standard WL
+│   ├── encoder.py                      count-sketch encoder: Sketch-EWL / Sketch-EWL_mu
+│   ├── sketch_wl.py                    Sketch-WL (deterministic WL + our count-sketch)
+│   ├── graph.py                        CSRGraph container + converters
+│   ├── io.py                           probabilistic edge-list loader
+│   └── parallel.py                     order-preserving parallel encoding
+├── baselines/                        baselines of Tables 3-5
+│   ├── graph2vec.py                    Graph2Vec (deterministic WL + Doc2Vec)
+│   ├── gine.py, gine_moment.py         GINE, GINE-moment
+│   ├── infograph.py, infograph_moment.py   InfoGraph (IG), IG-moment
+│   ├── pna.py                          GINE+PNA (PyG PNAConv)
+│   └── pyg_convert.py                  CSR -> PyG conversion
 ├── data/
-│   ├── csr_io.py                     CSR cache + batch loading
-│   ├── build_csr_cache.py            offline CSR memmap-cache builder
+│   ├── csr_io.py, build_csr_cache.py   loader index + CSR memmap cache
 │   ├── synthetic/
-│   │   ├── generate_clustering_datasets.py   Unc_Patterns + Struct_Prob generators
-│   │   └── make_labels_csv.py         labels.txt -> labels.csv (loader index)
-│   ├── brain/
-│   │   ├── data/                      D1-D4 (.h5 / .1D), shipped
-│   │   └── edgelists/                 per-subject edge lists
-│   └── netrepo/
-│       ├── probability_assignment.py  p = 1 - e^{-w/2} for Network Repository graphs
-│       └── README.md                  how to obtain + prepare the 137 graphs
-│
+│   │   ├── generate_clustering_datasets.py   Unc_Patterns + Struct_Prob generator
+│   │   ├── make_labels_csv.py               labels.txt -> labels.csv (loader index)
+│   │   ├── unc_patterns_1K/                 shipped (Table 5)
+│   │   └── unc_patterns_10K/                shipped (Table 3, Fig. 4a)
+│   ├── brain/                          D1-D4 brain networks (see data/brain/README.md)
+│   └── netrepo/                        Network Repository preparation (see its README)
+├── third_party/URGE/README.md        how to plug in the URGE binaries (Table 5)
 └── experiments/
-    ├── common.py                     shared paths, loaders, clustering + fold eval
-    ├── q1_clustering.py              Table 3  (unsupervised clustering)
-    ├── q1_brain_classification.py    Table 4  (brain classification, inductive)
-    ├── q2_competing_methods.py       Table 5  (vs Possible-Worlds + URGE)
-    ├── q3_scalability.py             Fig. 4 + App. D  (137 NR graphs, E-WL vs WL)
-    ├── sensitivity.py                App. B  (N_bin x d sweep)
-    ├── plot_sensitivity.py           App. B  (Fig. 5)
-    ├── system_optimizations.py       App. E  (CSR+COO aggregation, parallel hashing)
-    └── plot_system_optimizations.py  App. E  (Figs. 6-8)
+    ├── common.py                       shared paths, loaders, evaluation
+    ├── q1_clustering.py                Table 3, Table 8
+    ├── q1_brain_classification.py      Table 4, Table 7, LOSO
+    ├── brain_stats.py                  Table 4 confidence intervals (corrected t-test)
+    ├── q2_competing_methods.py         Table 5
+    ├── q3_scalability.py               Fig. 3
+    ├── sensitivity.py, plot_sensitivity.py   Fig. 4
+    └── correlated_edges_variance.py    Table 6
 ```
 
-## Methods and naming
+## Installation
 
-| Paper name        | What it is                                   | Where |
-|-------------------|----------------------------------------------|-------|
-| Graph2Vec         | deterministic WL -> Doc2Vec (prob-blind)     | baselines/graph2vec.py |
-| Sketch-WL         | deterministic WL -> count-sketch (prob-blind)| sketch_ewl.sketch_wl |
-| Sketch-EWL_mu     | Expected-WL (mean) -> count-sketch (ablation)| sketch_ewl.encoder (`use_variance=False`) |
-| Sketch-EWL        | Expected-WL (mean+variance) -> count-sketch  | sketch_ewl.encoder (`use_variance=True`) |
-| GINE / GINE-moment| GINEConv (edge `[p]` / `[p,p(1-p)]`+node moments) | baselines/gine* |
-| InfoGraph / IG-moment | local-global MI (same feature variants)  | baselines/infograph* |
-| GINE-PNA          | multi-aggregator PNA, edges `[p, p(1-p)]`    | baselines/pna |
-| Possible-Worlds (PW_k) | sample k worlds, Graph2Vec each, average | q2_competing_methods |
-| URGE + pooling    | node embeddings, mean/sum pooled             | third_party/URGE |
-
-Default hyperparameters follow the paper: synthetic `T=3, d=128, N_bin=16`;
-brain `T=1, N_bin=32, d=256` with a random forest (300 trees) downstream; GNN
-baselines `hidden=32` (clustering) / `64` (brain), 4 layers, 100 epochs.
-
-## Install
-
-Python 3.9 (the paper's environment). `requirements.txt` installs everything
-needed to run **all** experiments, including the GNN baselines (CPU wheels
-reproduce every result):
+Python 3.9 (the paper's environment):
 
 ```
 pip install -r requirements.txt
 ```
 
-Two externals are set up separately and are only needed for one baseline / one
-experiment each (everything else runs without them): the **URGE** binary for one
-Q2 baseline (`third_party/URGE/README.md`) and the **Network Repository** graphs
-for Q3 (`data/netrepo/README.md`).
+This installs everything needed for all experiments, including the GNN
+baselines. Two external resources are set up separately and are needed for one
+experiment each: the **URGE** binaries for the URGE rows of Table 5
+(`third_party/URGE/README.md`) and the **Network Repository** graphs for Fig. 3
+(`data/netrepo/README.md`).
 
-## Reproducing each result
+## Data
 
-### Data preparation (synthetic)
+**Shipped:** `data/synthetic/unc_patterns_1K`, `data/synthetic/unc_patterns_10K`,
+and the four brain datasets D1-D4 under `data/brain/` (the D3/D4 `.mat` file is
+stored with Git LFS; run `git lfs pull` after cloning).
 
-```
-cd data/synthetic
-# Unc_Patterns (Table 3), 10K nodes
-python generate_clustering_datasets.py --dataset-type unc_patterns_hard \
-    --output-dir ../synthetic/unc_patterns_hard_10k --n-nodes 10000 \
-    --class-sep 0.6 --graphs-per-class 50
-# Struct_Prob (Table 3), 100K nodes
-python generate_clustering_datasets.py --dataset-type struct_prob_hard \
-    --output-dir ../synthetic/struct_prob_hard_100k --n-nodes 100000 \
-    --class-sep 0.6 --graphs-per-class 30
-# Q2 dataset (Table 5), 1K nodes (BA, m=2)
-python generate_clustering_datasets.py --dataset-type unc_patterns_hard \
-    --output-dir ../synthetic/unc_patterns_hard_1k --n-nodes 1000 \
-    --class-sep 0.6 --graphs-per-class 50
-# then build the loader index + CSR cache for each dataset:
-python make_labels_csv.py --dataset ../synthetic/<dataset-dir>
-python ../build_csr_cache.py --dataset ../synthetic/<dataset-dir>
-```
-
-Brain data (D1-D4) ships under `data/brain/`. Network Repository graphs for Q3
-are not shipped (~60 GiB); see `data/netrepo/README.md`.
-
-### Q1 — clustering (Table 3)
+**Regenerated** with the shipped generator (seed 42; run from the repository root):
 
 ```
-python experiments/q1_clustering.py --dataset data/synthetic/unc_patterns_hard_10k
-python experiments/q1_clustering.py --dataset data/synthetic/struct_prob_hard_100k \
-    --gine-batch-size 16     # 100K-node graphs
+G=data/synthetic/generate_clustering_datasets.py
+# Table 3: Unc_Patterns 100K, Struct_Prob 10K and 100K
+python $G --dataset-type unc_patterns_hard --n-nodes 100000 --graphs-per-class 30 --class-sep 0.6 --output-dir data/synthetic/unc_patterns_100K
+python $G --dataset-type struct_prob_hard  --n-nodes 10000  --graphs-per-class 50 --class-sep 0.6 --output-dir data/synthetic/struct_prob_10K
+python $G --dataset-type struct_prob_hard  --n-nodes 100000 --graphs-per-class 30 --class-sep 0.6 --output-dir data/synthetic/struct_prob_100K
+# Table 8: 200- and 500-node graphs
+for n in 200 500; do
+  python $G --dataset-type unc_patterns_hard --n-nodes $n --graphs-per-class 50 --class-sep 0.6 --output-dir data/synthetic/unc_patterns_$n
+  python $G --dataset-type struct_prob_hard  --n-nodes $n --graphs-per-class 50 --class-sep 0.6 --output-dir data/synthetic/struct_prob_$n
+done
 ```
 
-### Q1 — brain classification (Table 4)
+Table 5 and Fig. 4a read the datasets through a `labels.csv` index (and, for
+Table 5, a CSR cache). Build them once:
 
 ```
-python experiments/q1_brain_classification.py           # all four datasets, RF-300
-python experiments/q1_brain_classification.py --datasets D1 --n-repeats 2   # quick
+python data/synthetic/make_labels_csv.py --dataset data/synthetic/unc_patterns_1K
+python data/build_csr_cache.py           --dataset data/synthetic/unc_patterns_1K
+python data/synthetic/make_labels_csv.py --dataset data/synthetic/unc_patterns_10K
 ```
 
-### Q2 — competing methods (Table 5)
+## Reproducing the paper
+
+All commands run from the repository root. Default hyperparameters are the
+paper's (synthetic: `T=3, N_bin=16, d=128`; brain: `T=1, N_bin=32, d=256` with a
+300-tree random forest).
+
+| Result | Script |
+|---|---|
+| Table 3: clustering | `experiments/q1_clustering.py` |
+| Table 4: brain classification, CIs, LOSO | `experiments/q1_brain_classification.py`, `experiments/brain_stats.py` |
+| Table 5: sampling and URGE baselines | `experiments/q2_competing_methods.py` |
+| Fig. 3: scalability on 137 Network Repository graphs | `experiments/q3_scalability.py` |
+| Fig. 4: sensitivity to `N_bin` and `d` | `experiments/sensitivity.py`, `experiments/plot_sensitivity.py` |
+| Table 6: correlated edges | `experiments/correlated_edges_variance.py` |
+| Table 7: edge threshold | `experiments/q1_brain_classification.py --threshold` |
+| Table 8: graph size | `experiments/q1_clustering.py` |
+
+### Table 3: unsupervised clustering
 
 ```
-# Sweep k for the PW_k rows (paper uses 10,50,100,1000):
-python experiments/q2_competing_methods.py --dataset data/synthetic/unc_patterns_hard_1k \
-    --n-worlds 10,50,100,1000
-# URGE rows require the binaries in third_party/URGE/ (see its README);
-# they are skipped automatically if absent.
+D=data/synthetic/unc_patterns_10K        # also unc_patterns_100K, struct_prob_10K, struct_prob_100K
+# WL-based methods and GINE+PNA (5 seeds, 100 epochs)
+python experiments/q1_clustering.py --dataset $D --device cuda \
+    --methods Graph2Vec,Sketch-WL,Sketch-EWL-mu,Sketch-EWL,GINE-PNA --output-dir results/clustering/base
+# Other GNNs: 200 epochs at two learning rates, 3 seeds; Table 3 reports the better run by ARI
+for lr in 0.001 0.004; do
+  python experiments/q1_clustering.py --dataset $D --device cuda \
+      --methods GINE,InfoGraph,GINE-moment,IG-moment --n-seeds 3 --gine-epochs 200 --gine-lr $lr \
+      --output-dir results/clustering/gnn_lr$lr
+done
 ```
 
-### Q3 — scalability (Fig. 4, App. D)
+For the 100K-node datasets add `--gine-batch-size 16 --pna-batch-size 16`.
+
+### Table 4: brain classification
 
 ```
-# after preparing data/netrepo/uncertain_graphs_dataset/ (see its README)
-python experiments/q3_scalability.py
+python experiments/q1_brain_classification.py --output results/brain_t0.2       # 5-fold x 10 repeats, all 9 methods
+python experiments/brain_stats.py --folds results/brain_t0.2/fold_results.csv  # CI rows (Nadeau-Bengio + Benjamini-Hochberg)
+# Leave-one-subject-out (text): D1 has 26 subjects, D2 has 23
+python experiments/q1_brain_classification.py --group-by-subject --datasets D1 --n-splits 26 --n-repeats 1 \
+    --methods Sketch-WL Sketch-EWL-mu Sketch-EWL --output results/brain_loso_D1
+python experiments/q1_brain_classification.py --group-by-subject --datasets D2 --n-splits 23 --n-repeats 1 \
+    --methods Sketch-WL Sketch-EWL-mu Sketch-EWL --output results/brain_loso_D2
 ```
 
-### Appendix B — sensitivity (Fig. 5)
+### Table 5: comparison with sampling and URGE
 
 ```
-python experiments/sensitivity.py --dataset data/synthetic/unc_patterns_hard_10k
-python experiments/sensitivity.py --brain-dataset D1
-python experiments/plot_sensitivity.py     # combine sweeps -> sensitivity_sketch.pdf
+python experiments/q2_competing_methods.py --dataset data/synthetic/unc_patterns_1K --n-worlds 10,50,100 \
+    --output-dir results/q2
+# PW-Sketch-WL (text), also at k=1000
+python experiments/q2_competing_methods.py --dataset data/synthetic/unc_patterns_1K --methods PW-Sketch-WL \
+    --n-worlds 10,50,100,1000 --output-dir results/q2_pw_sketch
 ```
 
-### Appendix E — system optimizations (Figs. 6-8)
+The URGE rows run only when the binaries are in `third_party/URGE/` and are skipped
+otherwise. PW<sub>1000</sub> (Graph2Vec per world) was run on a single fold with
+100 Doc2Vec epochs because of its cost (about 92,000 s).
+
+### Fig. 3: scalability
+
+Prepare the graphs as described in `data/netrepo/README.md`, then
 
 ```
-python experiments/system_optimizations.py --output-dir results/engineering_benchmark
-python experiments/plot_system_optimizations.py
+python data/build_csr_cache.py --dataset data/netrepo/uncertain_graphs_dataset --skip-existing
+python experiments/q3_scalability.py              # writes experiments/results/ and experiments/plots/
+python experiments/q3_scalability.py --plot-only  # re-plot from the saved CSV
 ```
+
+### Fig. 4: hyperparameter sensitivity
+
+```
+python experiments/sensitivity.py --dataset data/synthetic/unc_patterns_10K --output-dir results_sensitivity_sketch/synthetic
+for d in D1 D2 D3 D4; do
+  python experiments/sensitivity.py --brain-dataset $d --wl-iterations 1 --output-dir results_sensitivity_sketch/brain_$d
+done
+python experiments/plot_sensitivity.py --out sensitivity_sketch.pdf
+```
+
+### Table 6: correlated edges
+
+```
+python experiments/correlated_edges_variance.py    # 10 graphs per dataset, 2,000 sampled worlds
+```
+
+### Table 7: edge threshold
+
+```
+for t in 0 0.1 0.3; do
+  python experiments/q1_brain_classification.py --threshold $t \
+      --methods Graph2Vec Sketch-WL Sketch-EWL-mu Sketch-EWL --output results/brain_t$t
+done
+```
+
+The `tau=0.2` column is the Table 4 run.
+
+### Table 8: graph size
+
+```
+for D in unc_patterns_200 unc_patterns_500 struct_prob_200 struct_prob_500; do
+  python experiments/q1_clustering.py --dataset data/synthetic/$D \
+      --methods Graph2Vec,Sketch-WL,Sketch-EWL-mu,Sketch-EWL --output-dir results/small/$D
+done
+```
+
+### Notes on reproducibility
+
+- The E-WL and count-sketch embeddings are deterministic. Graph2Vec trains Doc2Vec
+  with several worker threads, so its numbers can vary slightly between runs.
+- GINE+PNA uses PyTorch Geometric's built-in `PNAConv`.
+- The Network Repository graphs (about 60 GiB) are not shipped.
+- Full proofs and the experiments that appear only in the extended version are not
+  part of this repository.
+
+## Citing the work
+
+If you find this software useful, please acknowledge its usage by citing
+
+> Nikolaos Andriotis, Dimitrios Tsoumakos, Arijit Khan, Yllka Velaj.
+> *E-WL: Sampling-Free Uncertain Graph Embeddings*. In Proceedings of the 33rd
+> ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD '27),
+> San Jose, CA, USA, 2027. DOI: *coming soon*.
+
+```bibtex
+@inproceedings{andriotis2027ewl,
+  author    = {Nikolaos Andriotis and Dimitrios Tsoumakos and Arijit Khan and Yllka Velaj},
+  title     = {{E-WL}: Sampling-Free Uncertain Graph Embeddings},
+  booktitle = {Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD '27)},
+  year      = {2027},
+  address   = {San Jose, CA, USA},
+  publisher = {ACM}
+}
+```
+
+## License
+
+The code is released under the MIT License (see `LICENSE`). The brain datasets are
+redistributed under their original CC BY 4.0 licences; see `data/brain/README.md`
+for the sources to cite.
+
+## Contact
+
+Nikolaos Andriotis: nandriotis@mail.ntua.gr

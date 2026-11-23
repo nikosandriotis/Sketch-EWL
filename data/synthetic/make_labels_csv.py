@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate the labels.csv that build_uncertain_graphs_csr_cache.py expects, from a
+Generate the labels.csv that data/build_csr_cache.py expects, from a
 dataset that only has the space-separated labels.txt (``rel_path class_id
 class_name``).
 

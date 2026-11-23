@@ -283,7 +283,7 @@ def load_or_build_csr_graph(
     if not build_cache_if_missing:
         raise FileNotFoundError(
             f"CSR memmap cache files not found for {txt_path}. Expected prefix: {cache_prefix}. "
-            "Prebuild the cache with build_uncertain_graphs_csr_cache.py, or use "
+            "Prebuild the cache with data/build_csr_cache.py, or use "
             "--build-cache-if-missing as a fallback."
         )
 

@@ -7,7 +7,7 @@ Struct_Prob), runs spherical K-Means (L2-normalise + K-Means, n_init=10) and
 reports ARI / V-Measure / NMI / Silhouette over ``--n-seeds`` seeds.
 
 Usage:
-  python q1_clustering.py --dataset ../data/synthetic/unc_patterns_hard_10k
+  python q1_clustering.py --dataset data/synthetic/unc_patterns_10K
   python q1_clustering.py --dataset <dir> --methods Sketch-EWL,Sketch-EWL-mu
   # 100K-node graphs: use --gine-batch-size 16 (paper Sec. 4.2.1)
 """
@@ -148,7 +148,7 @@ def run_method(method, csr_graphs, nx_graphs, n_classes, labels_true,
             num_layers=kw.get("gine_layers", 4),
             num_edge_features=1,
             epochs=kw.get("gine_epochs", 100),
-            lr=0.001, batch_size=kw.get("gine_batch_size", 64),
+            lr=kw.get("gine_lr", 0.001), batch_size=kw.get("gine_batch_size", 64),
             device=device, seed=seed)
         m.fit(csr_graphs)  
     elif method == "GINE-moment":
@@ -158,7 +158,7 @@ def run_method(method, csr_graphs, nx_graphs, n_classes, labels_true,
             hidden_dim=kw.get("gine_hidden", 32),
             num_layers=kw.get("gine_layers", 4),
             epochs=kw.get("gine_epochs", 100),
-            lr=0.001, batch_size=kw.get("gine_batch_size", 64),
+            lr=kw.get("gine_lr", 0.001), batch_size=kw.get("gine_batch_size", 64),
             device=device, seed=seed)
         m.fit(csr_graphs)
     elif method == "InfoGraph":
@@ -168,7 +168,7 @@ def run_method(method, csr_graphs, nx_graphs, n_classes, labels_true,
             hidden_dim=kw.get("gine_hidden", 32),
             num_gc_layers=kw.get("gine_layers", 4),
             epochs=kw.get("gine_epochs", 100),
-            lr=0.001, batch_size=kw.get("gine_batch_size", 64),
+            lr=kw.get("gine_lr", 0.001), batch_size=kw.get("gine_batch_size", 64),
             device=device, seed=seed,
             measure="JSD", temperature=kw.get("gine_temperature", 0.1))
         m.fit(csr_graphs)
@@ -179,7 +179,7 @@ def run_method(method, csr_graphs, nx_graphs, n_classes, labels_true,
             hidden_dim=kw.get("gine_hidden", 32),
             num_gc_layers=kw.get("gine_layers", 4),
             epochs=kw.get("gine_epochs", 100),
-            lr=0.001, batch_size=kw.get("gine_batch_size", 64),
+            lr=kw.get("gine_lr", 0.001), batch_size=kw.get("gine_batch_size", 64),
             device=device, seed=seed,
             measure="JSD", temperature=kw.get("gine_temperature", 0.1))
         m.fit(csr_graphs)
@@ -191,7 +191,7 @@ def run_method(method, csr_graphs, nx_graphs, n_classes, labels_true,
             num_layers=kw.get("gine_layers", 4),
             num_edge_features=2,
             epochs=kw.get("gine_epochs", 100),
-            lr=0.001, batch_size=kw.get("pna_batch_size", 64),
+            lr=kw.get("gine_lr", 0.001), batch_size=kw.get("pna_batch_size", 64),
             device=device, seed=seed)
         m.fit(csr_graphs)
     else:
@@ -279,6 +279,10 @@ def main():
                         "for huge graphs (paper uses 16 at the 100K scale; the "
                         "default 64 batches 64x100K nodes and OOMs).")
     p.add_argument("--pna-batch-size", type=int, default=64)
+    p.add_argument("--gine-lr", type=float, default=0.001,
+                   help="Learning rate for all GNN baselines (default 0.001, as in "
+                        "the paper). Table 3 reports the better of 0.001 and 0.004 "
+                        "by ARI (200 epochs, 3 seeds).")
     p.add_argument("--methods", type=str, default=",".join(ALL_METHODS),
                    help="Comma-separated subset of: " + ", ".join(ALL_METHODS))
     p.add_argument("--use-sparse", action="store_true", default=True)
@@ -300,6 +304,7 @@ def main():
         gine_temperature=args.gine_temperature,
         gine_batch_size=args.gine_batch_size,
         pna_batch_size=args.pna_batch_size,
+        gine_lr=args.gine_lr,
         use_sparse=args.use_sparse,
         sketch_jobs=args.sketch_jobs,
     )

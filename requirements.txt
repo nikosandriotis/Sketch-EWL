@@ -1,40 +1,39 @@
-# Reproducibility target: Python 3.9 (the environment used for the paper).
-# `pip install -r requirements.txt` installs everything needed to run ALL
-# experiments. Two externals are NOT pip-installable and are documented at the
-# bottom (URGE binary for one Q2 baseline; the Network Repository graphs for Q3).
+# Python 3.9 (the environment used for the paper).
+# `pip install -r requirements.txt` installs everything needed to run all
+# experiments. Exact pins are the versions used for the paper's runs.
+# Two externals are not pip-installable (see the bottom of this file).
 
 # --- Core numerics ---
-numpy>=1.22,<2.0        # <2.0: gensim / compiled extensions break on numpy 2 (py3.9)
-scipy>=1.7             # scipy.stats (Wilcoxon), scipy.sparse
-pandas>=1.4
+numpy==1.22.4
+scipy==1.10.1         # scipy.stats, scipy.sparse
+pandas==2.3.3
 
 # --- Encoders / models ---
-gensim>=4.0            # Doc2Vec pooler: Graph2Vec baseline and Possible-Worlds (PW_k)
-scikit-learn>=1.3      # >=1.3 REQUIRED for LinearSVC(dual="auto"); RF/SVM/KMeans/CV/metrics
-networkx>=2.6          # graph construction / edge-list IO
+gensim==4.3.3          # Doc2Vec: Graph2Vec baseline and Possible-Worlds (PW_k)
+scikit-learn==1.3.2    # RF / SVM / KMeans / CV / metrics
+networkx==2.6.3        # graph construction / edge-list IO
 
 # --- Parallelism & profiling ---
-joblib>=1.1            # order-preserving across-graph parallel sketch encoding
-threadpoolctl>=3.0     # pin BLAS threads in parallel workers
-psutil>=5.9            # Q3 scalability memory/runtime profiling
+joblib==1.4.2          # order-preserving across-graph parallel sketch encoding
+threadpoolctl==3.5.0   # pin BLAS threads in parallel workers
+psutil==7.1.0          # Fig. 3 memory/runtime profiling
 
 # --- IO / plotting ---
-h5py>=3.0              # brain D3/D4 .mat (HDF5 v7.3) loading
-matplotlib>=3.5        # plot_sensitivity.py, plot_system_optimizations.py
+h5py==3.14.0           # brain D3/D4 .mat (HDF5 v7.3) loading
+matplotlib==3.5.2      # Fig. 3 and Fig. 4 plots
 
-# --- GNN baselines (GINE / GINE-moment / InfoGraph / IG-moment / GINE-PNA) ---
-# Required for the GNN rows of Tables 3-4. CPU wheels from PyPI reproduce every
-# result (just slower); for GPU install matching wheels per the PyG install matrix:
+# --- GNN baselines (GINE / GINE-moment / InfoGraph / IG-moment / GINE+PNA) ---
+# CPU wheels from PyPI run every experiment (more slowly); for GPU install the
+# matching wheels per the PyG install matrix:
 #   https://pytorch-geometric.readthedocs.io/en/latest/install/installation.html
-torch>=2.0
-torch_geometric>=2.3
-# torch_scatter is OPTIONAL: GINE-PNA uses PyG's built-in PNAConv when it is absent.
+torch==2.8.0           # our machine used the CUDA 12.8 build (2.8.0+cu128)
+torch_geometric==2.6.1
+# The optional PyG extensions (pyg-lib, torch-scatter, torch-sparse,
+# torch-cluster) are not needed; PyG falls back to pure-PyTorch code without them.
 
 # =====================================================================
-# NOT pip-installable — set up separately (all OTHER experiments run without them):
-#   * URGE (one Q2 baseline): a C++ program requiring GSL. Build the `ejs`/`urge`
-#     binaries and pass --urge-dir; see third_party/URGE/README.md. The rest of
-#     Q2 (Sketch-*, Possible-Worlds) runs without it.
-#   * Network Repository graphs (Q3, ~60 GiB): downloaded + probability-assigned
-#     separately; see data/netrepo/README.md.
+# Not pip-installable (all other experiments run without them):
+#   * URGE (URGE rows of Table 5): the `ejs` / `urge` binaries; see
+#     third_party/URGE/README.md.
+#   * Network Repository graphs (Fig. 3, ~60 GiB): see data/netrepo/README.md.
 # =====================================================================

@@ -14,18 +14,19 @@ Both shrink the class shapes toward a common U(0.1,0.9) reference by a factor
 ``class_sep`` (0.6 in the paper), which sets how much the classes overlap so the
 task does not saturate.
 
-Reproduce the paper datasets (Sec. 4.1.1):
+Reproduce the paper datasets (Sec. 4.1.1; unc_patterns_1K and unc_patterns_10K
+are shipped, the others are regenerated; see the README for the full list):
   # Unc_Patterns, 10K nodes, 50 graphs/class
   python generate_clustering_datasets.py --dataset-type unc_patterns_hard \
-      --output-dir unc_patterns_hard_10k --n-nodes 10000 \
+      --output-dir unc_patterns_10K --n-nodes 10000 \
       --class-sep 0.6 --graphs-per-class 50
   # Struct_Prob, 100K nodes, 30 graphs/combo
   python generate_clustering_datasets.py --dataset-type struct_prob_hard \
-      --output-dir struct_prob_hard_100k --n-nodes 100000 \
+      --output-dir struct_prob_100K --n-nodes 100000 \
       --class-sep 0.6 --graphs-per-class 30
   # Q2 dataset: Unc_Patterns at 1K nodes, 50 graphs/class
   python generate_clustering_datasets.py --dataset-type unc_patterns_hard \
-      --output-dir unc_patterns_hard_1k --n-nodes 1000 \
+      --output-dir unc_patterns_1K --n-nodes 1000 \
       --class-sep 0.6 --graphs-per-class 50
 
 After generation, build the loader index + CSR cache:

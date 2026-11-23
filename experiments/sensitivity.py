@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Q4 Sensitivity Analysis for the count-sketch framework: Sketch-EWL vs Sketch-EWL_mu
+Hyperparameter sensitivity of Sketch-EWL (paper Fig. 4): Sketch-EWL vs Sketch-EWL_mu
 over the number of bins (N_bin) and the embedding dimension (d).
 
 Outputs (under --output-dir):
@@ -13,10 +13,11 @@ Outputs (under --output-dir):
   best.json, config.json
 
 Usage:
-  python Q4_sensitivity_sketch.py --dataset ../data/synthetic/unc_patterns_10K_CSR
-  python Q4_sensitivity_sketch.py --dataset <dir> --task classification \
+  python experiments/sensitivity.py --dataset data/synthetic/unc_patterns_10K
+  python experiments/sensitivity.py --brain-dataset D1 --wl-iterations 1
+  python experiments/sensitivity.py --dataset <dir> --task classification \
       --num-bin-candidates 2,4,8,16,32,64 --dimension-candidates 8,16,32,64,128,256,512
-  python Q4_sensitivity_sketch.py --dataset <dir> --sketch-jobs -1   # all cores
+  python experiments/sensitivity.py --dataset <dir> --sketch-jobs -1   # all cores
 """
 from __future__ import annotations
 
@@ -49,7 +50,7 @@ from sketch_ewl.encoder import StaticESWLEncoder
 from sketch_ewl.parallel import parallel_encode
 
 
-DEFAULT_DATASET = DATA_DIR / "synthetic" / "unc_patterns_10K_CSR"
+DEFAULT_DATASET = DATA_DIR / "synthetic" / "unc_patterns_10K"
 
 # Final framework: 2nd-moment (variance) vs mean-only ablation. name -> use_variance.
 METHODS: Dict[str, bool] = {
@@ -191,7 +192,7 @@ def _load_brain(which):
     """Load one brain dataset (D1-D4) as CSR graphs + labels for the sweep.
 
     Brain graphs are dict graphs; convert with to_csr_graph (carries `prob`),
-    exactly like Q1_brain_classification_inductive_sketch.py. Groups are unique
+    exactly like q1_brain_classification.py. Groups are unique
     per graph, so StratifiedGroupKFold reduces to stratified K-fold."""
     from q1_brain_classification import load_d1, load_d2, load_d3_d4
     from sketch_ewl.graph import to_csr_graph
@@ -376,7 +377,7 @@ def parse_args():
     # Clustering
     p.add_argument("--clustering-seeds", type=str, default="0,1,2,3,4")
 
-    # Fixed WL depth (matches Q4_sensitivity.py's T=3)
+    # Fixed WL depth (synthetic default T=3; the paper's brain sweep uses T=1)
     p.add_argument("--wl-iterations", type=int, default=3)
 
     # Grid candidates

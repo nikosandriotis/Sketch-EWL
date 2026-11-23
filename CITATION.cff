@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper below."
+title: "E-WL: Sampling-Free Uncertain Graph Embeddings"
+license: MIT
+authors:
+  - family-names: Andriotis
+    given-names: Nikolaos
+    affiliation: National Technical University of Athens
+    orcid: "https://orcid.org/0000-0002-2212-1319"
+  - family-names: Tsoumakos
+    given-names: Dimitrios
+    affiliation: National Technical University of Athens
+    orcid: "https://orcid.org/0000-0003-4420-8949"
+  - family-names: Khan
+    given-names: Arijit
+    affiliation: Bowling Green State University
+    orcid: "https://orcid.org/0000-0002-7312-6312"
+  - family-names: Velaj
+    given-names: Yllka
+    affiliation: University of Vienna
+    orcid: "https://orcid.org/0009-0001-4019-6816"
+preferred-citation:
+  type: conference-paper
+  title: "E-WL: Sampling-Free Uncertain Graph Embeddings"
+  authors:
+    - family-names: Andriotis
+      given-names: Nikolaos
+    - family-names: Tsoumakos
+      given-names: Dimitrios
+    - family-names: Khan
+      given-names: Arijit
+    - family-names: Velaj
+      given-names: Yllka
+  collection-title: "Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD '27)"
+  conference:
+    name: "KDD '27"
+    city: "San Jose, CA"
+    country: US
+  publisher:
+    name: ACM
+  year: 2027
