@@ -9,7 +9,7 @@ Official code and data for the paper
 > Yllka Velaj (University of Vienna).
 > *Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD 2027)*, San Jose, CA, USA, August 2027.
 
-Paper (ACM DL): *DOI coming soon* · Extended version with full proofs and additional experiments (arXiv): *coming soon*
+Paper (ACM DL): *DOI coming soon* · Extended version with full proofs and additional experiments: [arXiv:2612.03503](https://arxiv.org/abs/2612.03503)
 
 ## Overview
 
@@ -220,8 +220,8 @@ done
   with several worker threads, so its numbers can vary slightly between runs.
 - GINE+PNA uses PyTorch Geometric's built-in `PNAConv`.
 - The Network Repository graphs (about 60 GiB) are not shipped.
-- Full proofs and the experiments that appear only in the extended version are not
-  part of this repository.
+- Full proofs and the experiments that appear only in the
+  [extended version](https://arxiv.org/abs/2612.03503) are not part of this repository.
 
 ## Citing the work
 
@@ -240,6 +240,20 @@ If you find this software useful, please acknowledge its usage by citing
   year      = {2027},
   address   = {San Jose, CA, USA},
   publisher = {ACM}
+}
+```
+
+The extended version, with full proofs and additional experiments, is on arXiv:
+
+```bibtex
+@misc{andriotis2026ewlsamplingfreeuncertaingraph,
+  title         = {{E-WL}: Sampling-Free Uncertain Graph Embeddings},
+  author        = {Nikolaos Andriotis and Dimitrios Tsoumakos and Arijit Khan and Yllka Velaj},
+  year          = {2026},
+  eprint        = {2612.03503},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  url           = {https://arxiv.org/abs/2612.03503}
 }
 ```
 

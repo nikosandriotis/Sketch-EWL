@@ -37,8 +37,8 @@ These graphs total ~60 GiB on disk and are **not shipped**. To prepare them:
    ```
 
 It runs both E-WL and standard WL on each graph and reports the runtime and memory
-ratios of Fig. 3. The per-phase breakdown is discussed in the extended version of
-the paper.
+ratios of Fig. 3. The per-phase breakdown is discussed in the
+[extended version](https://arxiv.org/abs/2612.03503) of the paper.
 
 ## References
 

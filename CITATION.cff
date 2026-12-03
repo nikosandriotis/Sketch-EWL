@@ -39,3 +39,19 @@ preferred-citation:
   publisher:
     name: ACM
   year: 2027
+references:
+  - type: article
+    title: "E-WL: Sampling-Free Uncertain Graph Embeddings"
+    authors:
+      - family-names: Andriotis
+        given-names: Nikolaos
+      - family-names: Tsoumakos
+        given-names: Dimitrios
+      - family-names: Khan
+        given-names: Arijit
+      - family-names: Velaj
+        given-names: Yllka
+    journal: "arXiv preprint arXiv:2612.03503"
+    year: 2026
+    url: "https://arxiv.org/abs/2612.03503"
+    notes: "Extended version with full proofs and additional experiments."
