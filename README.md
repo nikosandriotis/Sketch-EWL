@@ -7,9 +7,9 @@ Official code and data for the paper
 > Dimitrios Tsoumakos (National Technical University of Athens),
 > Arijit Khan (Bowling Green State University),
 > Yllka Velaj (University of Vienna).
-> *Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD 2027)*, San Jose, CA, USA, August 2027.
+> *Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.1 (KDD '27)*, San Jose, CA, USA, August 1–5, 2027.
 
-Paper (ACM DL): *DOI coming soon* · Extended version with full proofs and additional experiments: [arXiv:2612.03503](https://arxiv.org/abs/2612.03503)
+Paper (ACM DL): [doi:10.1145/3862868.3871276](https://doi.org/10.1145/3862868.3871276) · Extended version with full proofs and additional experiments: [arXiv:2612.03503](https://arxiv.org/abs/2612.03503)
 
 ## Overview
 
@@ -229,17 +229,19 @@ If you find this software useful, please acknowledge its usage by citing
 
 > Nikolaos Andriotis, Dimitrios Tsoumakos, Arijit Khan, Yllka Velaj.
 > *E-WL: Sampling-Free Uncertain Graph Embeddings*. In Proceedings of the 33rd
-> ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD '27),
-> San Jose, CA, USA, 2027. DOI: *coming soon*.
+> ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.1 (KDD '27),
+> August 1–5, 2027, San Jose, CA, USA. ACM.
+> https://doi.org/10.1145/3862868.3871276
 
 ```bibtex
 @inproceedings{andriotis2027ewl,
   author    = {Nikolaos Andriotis and Dimitrios Tsoumakos and Arijit Khan and Yllka Velaj},
   title     = {{E-WL}: Sampling-Free Uncertain Graph Embeddings},
-  booktitle = {Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD '27)},
+  booktitle = {Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.1 (KDD '27)},
   year      = {2027},
   address   = {San Jose, CA, USA},
-  publisher = {ACM}
+  publisher = {ACM},
+  doi       = {10.1145/3862868.3871276}
 }
 ```
 

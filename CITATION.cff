@@ -31,14 +31,17 @@ preferred-citation:
       given-names: Arijit
     - family-names: Velaj
       given-names: Yllka
-  collection-title: "Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining (KDD '27)"
+  collection-title: "Proceedings of the 33rd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.1 (KDD '27)"
   conference:
     name: "KDD '27"
     city: "San Jose, CA"
     country: US
+    date-start: 2027-08-01
+    date-end: 2027-08-05
   publisher:
     name: ACM
   year: 2027
+  doi: "10.1145/3862868.3871276"
 references:
   - type: article
     title: "E-WL: Sampling-Free Uncertain Graph Embeddings"
